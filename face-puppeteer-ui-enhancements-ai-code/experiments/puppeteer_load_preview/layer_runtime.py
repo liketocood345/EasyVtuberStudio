@@ -25,6 +25,7 @@ import numpy
 import wx
 
 from rgba_capture_compose import sanitize_transparent_rgb
+from safe_file_io import atomic_write_json
 
 LAYER_STATIC_IMAGE_EXTENSIONS = (".png", ".webp")
 LAYER_GIF_EXTENSIONS = (".gif",)
@@ -3895,8 +3896,7 @@ def save_basic_layers_state(
         layer_dict = layer.to_dict()
         if layer_dict.get("asset_path"):
             layer_dict["asset_path"] = relativize_path(layer_dict["asset_path"])
-        with open(slot_path, "w", encoding="utf-8") as fp:
-            json.dump(layer_dict, fp, ensure_ascii=True, indent=2)
+        atomic_write_json(slot_path, layer_dict)
         manifest_layers.append(layer_dict)
     manifest = {
         "layer_mode": state.layer_mode,
@@ -3904,10 +3904,7 @@ def save_basic_layers_state(
         "selected_slot_id": state.selected_slot_id,
     }
     manifest_path = os.path.join(directory, "manifest.json")
-    temp_path = manifest_path + ".tmp"
-    with open(temp_path, "w", encoding="utf-8") as fp:
-        json.dump(manifest, fp, ensure_ascii=True, indent=2)
-    os.replace(temp_path, manifest_path)
+    atomic_write_json(manifest_path, manifest)
 
 
 def load_basic_layers_state(

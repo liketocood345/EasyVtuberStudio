@@ -35,6 +35,9 @@ from portable_process_env import install_local_environment, debug_log_path
 install_local_environment()
 import PIL.Image
 from perf_diag import PERF_DIAG, append_line as _diag_append_line
+from model_render_guard import ModelRenderGuard
+import soft_restart
+from safe_file_io import atomic_write_json, imread_any_path, load_json_dict_with_backup
 from longrun_diag import note_display_gap_ms as _lr_note_display_gap_ms, note_hour_mark as _lr_note_hour_mark
 
 # #region agent log
@@ -1136,6 +1139,11 @@ class MainFrame(wx.Frame):
     DISPLAY_PRESENT_INTERVAL_MS = max(1, int(round(1000.0 / DISPLAY_PRESENT_CAP_HZ)))
     PRESENT_COMPOSE_SCALE = 1.0
     INFER_WORKER_STUCK_TIMEOUT_SEC = 12.0
+    # One-time CUDA graph / TensorRT preparation is legitimately slower.
+    INFER_PREPARE_STUCK_TIMEOUT_SEC = 60.0
+    # Every abandoned worker leaks a thread; stop retrying after this many.
+    INFER_MAX_ABANDONED = 3
+    OUTPUT_STALL_INFER_DEAD_SEC = 5.0
     OUTPUT_STALL_SAMPLE_INTERVAL_SEC = 30.0
     OUTPUT_STALL_FINGERPRINT_EDGE = 64
     OUTPUT_FPS_AVG_FRAME_COUNT = 5
@@ -1375,7 +1383,18 @@ class MainFrame(wx.Frame):
         self._last_spine_diagram_refresh_time_ns: Optional[int] = None
         self._infer_lock = threading.Lock()
         # f-070/f-072: serialize mutable Student poser/cache ownership across reloads.
-        self._model_render_lock = threading.RLock()
+        # A stuck native call can be abandoned, so no wx-thread caller waits forever.
+        self._model_render_lock = ModelRenderGuard(
+            self._infer_stuck_limit_sec, self._on_model_render_abandoned)
+        self._infer_gave_up = False
+        # f-076: a dead CUDA context needs a new process, see soft_restart.py.
+        self._infer_health = soft_restart.InferHealth()
+        self._infer_free_memory = False
+        self._soft_restart_lock = threading.Lock()
+        self._soft_restart_state = ""
+        self._soft_restart_boot = os.environ.pop(soft_restart.BOOT_ENV, "")
+        self._quiet_model_load = False
+        self._output_stall_last_pose: Optional[tuple] = None
         self._infer_worker_busy_since = 0.0
         self._latest_infer_input_snapshot = None
         self._latest_infer_input_pose = None
@@ -1664,9 +1683,33 @@ class MainFrame(wx.Frame):
         # #endregion
         # bh-2 26.10.30 13:40 e
 
+    def _soft_restart_load_asset(self) -> None:
+        """After a soft restart: the same character again, without any dialog."""
+        if self._is_closing or self.is_model_loaded():
+            return
+        self._quiet_model_load = True
+        try:
+            if self.get_image_source_mode() == IMAGE_SOURCE_THA3:
+                path = self.resolve_tha3_character_png_path()
+                if path and os.path.isfile(path) and self.active_image_source.load_asset(self, path):
+                    self.update_load_model_buttons()
+                    self.refresh_and_autoload_video_source()
+            else:
+                self.load_last_model()
+        finally:
+            self._quiet_model_load = False
+        loaded = self.is_model_loaded()
+        self._soft_restart_loads = int(getattr(self, "_soft_restart_loads", 0)) + 1
+        soft_restart.log("character load", loaded=loaded, attempt=self._soft_restart_loads)
+        if not loaded and self._soft_restart_loads < 12:
+            wx.CallLater(5000, self._soft_restart_load_asset)
+
     def _agent_boot_autoload(self) -> None:
         # bh-2 26.10.30 13:40 s
         if getattr(self, "_is_closing", False) or self.is_model_loaded():
+            return
+        if self._soft_restart_boot and self.get_image_source_mode() == IMAGE_SOURCE_THA3:
+            self._soft_restart_load_asset()
             return
         if not self.last_loaded_model_path:
             return
@@ -1679,6 +1722,9 @@ class MainFrame(wx.Frame):
                 if tries < 40:
                     wx.CallLater(400, self._agent_boot_autoload)
                     return
+        if self._soft_restart_boot:
+            self._soft_restart_load_asset()
+            return
         self.load_last_model()
         # bh-2 26.10.30 13:40 e
 
@@ -1743,6 +1789,11 @@ class MainFrame(wx.Frame):
                 "source": str(self.get_image_source_mode()),
                 "model": bool(self.is_model_loaded()),
             }
+        if name in ("soft_restart", "soft-restart"):
+            # Reply first: this process is on its way out afterwards.
+            threading.Thread(target=self.request_soft_restart, args=("manual",),
+                             kwargs={"automatic": False}, daemon=True).start()
+            return {"ok": True, "pid": os.getpid()}
         if name in ("load_last", "load-last", "autoload"):
             self.load_last_model()
             return {"ok": True, "model": bool(self.is_model_loaded())}
@@ -1773,6 +1824,7 @@ class MainFrame(wx.Frame):
 
     def _clear_output_stall_watch_state(self) -> None:
         self._output_stall_last_fingerprint = None
+        self._output_stall_last_pose = None
         self._output_stall_heal_pending = False
 
     def _output_present_fingerprint(self) -> Optional[bytes]:
@@ -1802,7 +1854,8 @@ class MainFrame(wx.Frame):
 
     # EVS-DESIGN-AUDIT EVS-A046 BEGIN
     # 设计[f-066] [静态符合（妥协机制）；误判风险]
-    # 30 秒采样、相同 fingerprint 则排队重载；这是明确接受的妥协，不是根因修复。缩略摘要相等可能只是静止画面，两个采样相等不能证明连续冻结 60 秒。
+    # 30 秒采样。画面相同且期间面捕姿态确实变化才算停滞；没有人脸、姿态不变的静止画面不处理。
+    # 推理停了才重载模型；推理仍在出帧时只重建呈现端。
     # 历史 bug 热点 #1,#2：仅为回归关联，非声称本次故障已复现。
     # 诊断标记 R-STALL-01：参照文件头诊断报告；本次不修复实际行为。
     # EVS-DESIGN-AUDIT EVS-A046 END
@@ -1818,11 +1871,25 @@ class MainFrame(wx.Frame):
         if fingerprint is None:
             return
         last = self._output_stall_last_fingerprint
-        if last is not None and fingerprint == last:
-            self._output_stall_heal_pending = True
-            wx.CallAfter(self._heal_output_stall_by_reload)
-            return
+        last_pose = self._output_stall_last_pose
+        snapshot = self._latest_infer_input_snapshot
+        pose = None
+        if snapshot is not None and self.is_mocap_sample_fresh(snapshot[1]):
+            pose = tuple(snapshot[0])
         self._output_stall_last_fingerprint = fingerprint
+        self._output_stall_last_pose = pose
+        if last is None or fingerprint != last or pose is None or last_pose is None:
+            return
+        if not (self._pose_non_mouth_changed(last_pose, pose)
+                or self._pose_mouth_changed(last_pose, pose)):
+            return
+        last_infer = float(getattr(self, "_dbg_e5_last_infer_mono", 0.0) or 0.0)
+        if time.monotonic() - last_infer < MainFrame.OUTPUT_STALL_INFER_DEAD_SEC:
+            self._close_live_scene_presenter()
+            self._clear_present_compose_dedupe()
+            return
+        self._output_stall_heal_pending = True
+        wx.CallAfter(self._heal_output_stall_by_reload)
 
     def _heal_output_stall_by_reload(self) -> None:
         try:
@@ -1844,7 +1911,12 @@ class MainFrame(wx.Frame):
             except Exception:
                 pass
             # #endregion
-            self._maybe_heal_stuck_infer_worker()
+            if (self._maybe_heal_stuck_infer_worker()
+                    or self._model_render_lock.held_seconds() >= 1.0
+                    or self._model_render_lock.abandoned > 0):
+                # A stuck GPU call: a reload would render on the wx thread and
+                # could hang there too. The replacement worker is the recovery.
+                return
             self._reset_infer_worker_runtime()
             if self.get_image_source_mode() == IMAGE_SOURCE_THA3:
                 path = self.resolve_tha3_character_png_path()
@@ -1859,8 +1931,10 @@ class MainFrame(wx.Frame):
                 if resolved and os.path.isfile(resolved):
                     if self.get_image_source_mode() != IMAGE_SOURCE_THA4:
                         switch_image_source(self, IMAGE_SOURCE_THA4, autoload_asset=False)
+                    self._quiet_model_load = True
                     self.load_model_from_path(resolved)
         finally:
+            self._quiet_model_load = False
             self._clear_output_stall_watch_state()
 
     def initialize_headless_control_state(self):
@@ -4023,6 +4097,8 @@ class MainFrame(wx.Frame):
     def schedule_async_pose_infer(self, pose_list: List[float]) -> bool:
         if self._is_closing or self.poser is None or self.torch_source_image is None:
             return False
+        if self._infer_gave_up:
+            return False
         with self._infer_lock:
             self._pending_infer_pose = list(pose_list)
             self._pending_infer_face_meta = (self._latest_face_pose_sequence, self._latest_face_sample_mono)
@@ -4122,6 +4198,14 @@ class MainFrame(wx.Frame):
                         wx.CallAfter(self._flush_async_pose_infer)
                     self._dbg_last_tha_ms = (time.perf_counter() - _tha_t0) * 1000.0
                 except Exception as exc:
+                    failures = self._infer_health.failed(exc, time.monotonic())
+                    if failures == 1:
+                        soft_restart.log("inference failing", error=self._infer_health.last_error)
+                    if self._infer_free_memory:
+                        self._infer_free_memory = False
+                        self._free_infer_gpu_memory()
+                    # Do not hammer a resetting driver with calls that fail at once.
+                    time.sleep(min(.5, .05 * failures))
                     if not getattr(self, "_last_infer_worker_error", None):
                         self._last_infer_worker_error = repr(exc)
                         print(
@@ -4193,11 +4277,109 @@ class MainFrame(wx.Frame):
         started = float(getattr(self, "_infer_worker_busy_since", 0.0))
         if started <= 0.0:
             return False
-        return (
-            time.monotonic() - started
-            >= MainFrame.INFER_WORKER_STUCK_TIMEOUT_SEC)
+        return time.monotonic() - started >= self._infer_stuck_limit_sec()
 
-    def _reset_infer_worker_runtime(self) -> None:
+    def _infer_stuck_limit_sec(self) -> float:
+        if self._tha4_infer_runtime.preparing:
+            return MainFrame.INFER_PREPARE_STUCK_TIMEOUT_SEC
+        return MainFrame.INFER_WORKER_STUCK_TIMEOUT_SEC
+
+    def _on_model_render_abandoned(self) -> None:
+        # The stuck call still owns the old runtime's buffers and CUDA graph.
+        runtime = Tha4InferRuntime(self.device)
+        runtime.accelerators_allowed = False
+        self._tha4_infer_runtime = runtime
+        log_once(
+            "tha4_render_abandoned:%d" % self._model_render_lock.abandoned,
+            "THA4 render call stuck; its worker was abandoned.")
+
+    def _free_infer_gpu_memory(self) -> None:
+        """Infer worker only: give back what this process can spare."""
+        try:
+            with self._model_render_lock:
+                self._tha4_infer_runtime.reset("out of memory")
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+
+    def _probe_gpu(self) -> str:
+        def job():
+            # .item() waits for the card, so a dead context cannot pass.
+            if torch.ones(16, device=self.device).sum().item() != 16.:
+                raise RuntimeError("CUDA error: wrong result")
+        return soft_restart.run_probe(job)
+
+    def _check_infer_health(self, now: float, last_ok: float, mocap_age: float) -> None:
+        """Watchdog thread, 1 Hz. A soft restart is the last step, never the first."""
+        if self._soft_restart_state or self.device.type != "cuda":
+            return
+        snapshot = self._latest_infer_input_snapshot
+        fed = bool(
+            mocap_age < 0.8 and snapshot is not None and self.is_model_loaded()
+            and self.is_mocap_sample_fresh(snapshot[1]))
+        action = self._infer_health.step(
+            now, last_ok=last_ok, fed=fed,
+            preparing=self._tha4_infer_runtime.preparing, probe=self._probe_gpu)
+        if action == "free_memory":
+            self._infer_free_memory = True
+        elif action is not None:
+            self.request_soft_restart(action.partition(":")[2])
+
+    def request_soft_restart(self, reason: str, *, automatic: bool = True) -> bool:
+        """Any thread. Start the helper, close this process; it comes back by itself."""
+        with self._soft_restart_lock:
+            if self._soft_restart_state:
+                return self._soft_restart_state == "restarting"
+            if automatic and not soft_restart.enabled():
+                self._soft_restart_state = "off"
+            elif automatic and not soft_restart.Budget(soft_restart.state_path()).take():
+                self._soft_restart_state = "refused"
+            elif not soft_restart.spawn_helper(reason):
+                self._soft_restart_state = "refused"
+            else:
+                self._soft_restart_state = "restarting"
+            state = self._soft_restart_state
+        soft_restart.log("soft restart", reason=reason, state=state,
+                         error=self._infer_health.last_error)
+        if state != "restarting":
+            if state == "refused":
+                wx.CallAfter(self._report_soft_restart_refused)
+            return False
+
+        def leave():
+            # A broken driver can hang the normal way out. The helper ends us after that.
+            time.sleep(12.0)
+            try:
+                self._osf_runtime.stop()
+            except Exception:
+                pass
+            os._exit(0)
+        threading.Thread(target=leave, name="soft-restart-exit", daemon=True).start()
+        wx.CallAfter(self.Close, True)
+        return True
+
+    def _report_soft_restart_refused(self) -> None:
+        show_rate_limited_message(
+            self.get_dialog_parent(),
+            "显卡持续出错，自动软重启没有成功或 10 分钟内已达 3 次，已停止重试。"
+            "请关掉占用显存的程序后手动重启。\n\n"
+            "The graphics card keeps failing. The automatic restart did not work or already ran "
+            "3 times in 10 minutes. Close other GPU programs and restart by hand.",
+            "EasyVtuberStudio",
+            dialog_key="soft_restart_refused")
+
+    def _report_infer_gave_up(self) -> None:
+        if self.request_soft_restart("stuck") or self._soft_restart_state == "refused":
+            return
+        show_rate_limited_message(
+            self.get_dialog_parent(),
+            "THA4 推理多次卡死，已停止重试。请保存设置后重启程序；若反复出现，请检查显卡驱动。\n\n"
+            "THA4 inference got stuck repeatedly and was stopped. Please restart the app; "
+            "check the GPU driver if it keeps happening.",
+            "THA4",
+            dialog_key="tha4_infer_gave_up")
+
+    def _reset_infer_worker_runtime(self, *, release_gpu_cache: bool = True) -> None:
         self._close_live_scene_presenter()
         with self._infer_lock:
             self._infer_worker_generation += 1
@@ -4211,7 +4393,7 @@ class MainFrame(wx.Frame):
         self._capture_pending_delivery = None
         self._clear_present_compose_dedupe()
         self._clear_output_stall_watch_state()
-        if torch.cuda.is_available():
+        if release_gpu_cache and torch.cuda.is_available():
             try:
                 torch.cuda.empty_cache()
             except Exception:
@@ -4248,7 +4430,14 @@ class MainFrame(wx.Frame):
         except Exception:
             pass
         # #endregion
-        self._reset_infer_worker_runtime()
+        # Not empty_cache(): it can wait on the allocator the stuck call holds.
+        self._reset_infer_worker_runtime(release_gpu_cache=False)
+        self._model_render_lock.abandon_if_stuck()
+        if self._model_render_lock.abandoned >= MainFrame.INFER_MAX_ABANDONED:
+            if not self._infer_gave_up:
+                self._infer_gave_up = True
+                wx.CallAfter(self._report_infer_gave_up)
+            return True
         self._schedule_infer_recovery_pose()
         return True
 
@@ -6874,12 +7063,11 @@ class MainFrame(wx.Frame):
 
     def load_persistent_ui_state(self) -> dict:
         file_path = self.get_ui_state_file_path()
-        if not os.path.isfile(file_path):
+        if not os.path.isfile(file_path) and not os.path.isfile(file_path + ".bak"):
             return {}
         try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if not isinstance(data, dict):
+            data = load_json_dict_with_backup(file_path)
+            if not data:
                 return {}
             data = self.resolve_persistent_path_fields(data)
             if data.get("transparent_capture_output_enabled"):
@@ -7091,11 +7279,10 @@ class MainFrame(wx.Frame):
         self.persistent_ui_state.pop("external_layer_output_enabled", None)
         try:
             disk_state = self.relativize_persistent_path_fields(self.persistent_ui_state)
-            with open(self.get_ui_state_file_path(), "w", encoding="utf-8") as f:
-                json.dump(disk_state, f, ensure_ascii=True, indent=2)
-            persist_masks(self)
-        except Exception:
-            pass
+            atomic_write_json(self.get_ui_state_file_path(), disk_state, backup=True)
+        except Exception as exc:
+            log_once("ui_state_save_failed", f"Settings could not be saved: {exc!r}")
+        persist_masks(self)
 
     # EVS-DESIGN-AUDIT EVS-A022 BEGIN
     # 设计[f-063, f-057, f-055, f-056, f-058] [部分符合 / 首帧风险]
@@ -10606,7 +10793,7 @@ class MainFrame(wx.Frame):
         if self.video_source_kind == "image":
             if not self._image_file_path:
                 return None
-            return self.normalize_bgr_frame(cv2.imread(self._image_file_path))
+            return self.normalize_bgr_frame(imread_any_path(self._image_file_path))
 
         if self.video_capture is None or not self.video_capture.isOpened():
             return None
@@ -11118,7 +11305,7 @@ class MainFrame(wx.Frame):
             file_ext = os.path.splitext(file_path)[1].lower()
 
             if file_ext in MainFrame.IMAGE_FILE_EXTENSIONS:
-                image_frame = self.normalize_bgr_frame(cv2.imread(file_path))
+                image_frame = self.normalize_bgr_frame(imread_any_path(file_path))
                 if image_frame is None:
                     self.video_source_kind = "none"
                     self.video_capture_status_message = f"无法读取图片 / Cannot read image: {file_path}"
@@ -14112,6 +14299,8 @@ class MainFrame(wx.Frame):
                     infer_age = (now - last_infer) if last_infer > 0.0 else 0.0
                     last_face = float(getattr(self, "_latest_face_publish_mono", 0.0) or 0.0)
                     mocap_age = (time.perf_counter() - last_face) if last_face > 0.0 else 0.0
+                    self._check_infer_health(
+                        now, last_infer, mocap_age if last_face > 0.0 else math.inf)
                     stall_ui = (
                         ui_age >= 1.5
                         and float(getattr(self, "_dbg_last_display_mono", 0.0) or 0.0) > 0.0)
@@ -14826,6 +15015,7 @@ class MainFrame(wx.Frame):
     # 诊断标记 R-START-06：参照文件头诊断报告；本次不修复实际行为。
     # EVS-DESIGN-AUDIT EVS-A025 END
     def load_model_from_path(self, character_model_json_file_name: str) -> bool:
+        self._infer_gave_up = False
         self._reset_infer_worker_runtime()
         with self._model_render_lock:
             return self._load_model_from_path_locked(character_model_json_file_name)
@@ -14912,6 +15102,13 @@ class MainFrame(wx.Frame):
         except Exception as exc:
             print(f"ERR load model: {exc!r}", file=sys.stderr)
             self.refresh_model_loaded_ui_state()
+            if self._quiet_model_load:
+                # Timer / restart path: no modal dialog (UI_DIALOG_SAFETY). Drop the
+                # half-loaded model so the next try starts clean.
+                soft_restart.log("character load failed", error=repr(exc)[:400])
+                self.poser = None
+                self.torch_source_image = None
+                return False
             message_dialog = wx.MessageDialog(
                 self.get_dialog_parent(),
                 "无法加载 THA4 Student 模型 / Could not load character model:\n%s\n\n%s: %s"

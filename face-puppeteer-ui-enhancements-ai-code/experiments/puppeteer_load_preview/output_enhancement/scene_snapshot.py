@@ -114,9 +114,13 @@ class ParallelSceneRenderer:
                 try:
                     prev=getattr(self,'_dbg_gif_last',{})
                     last=prev.get(layer.slot_id)
-                    if last is not None and abs(int(index)-int(last))>1:
+                    skipped=last is not None and abs(int(index)-int(last))>1
+                    if skipped:self._dbg_gif_skips=getattr(self,'_dbg_gif_skips',0)+1
+                    # One line per second with a count: this runs on the render thread.
+                    if skipped and time.monotonic()-getattr(self,'_dbg_gif_log_mono',0.)>=1.:
                         import json as _json
-                        open(debug_log_path('86a17c'),"a",encoding="utf-8").write(_json.dumps({"sessionId":"86a17c","runId":"post-fix","hypothesisId":"G","location":"scene_snapshot.py:_prepare","message":"gif frame skip","data":{"slot":int(layer.slot_id),"prev":int(last),"index":int(index)},"timestamp":int(time.time()*1000)})+"\n")
+                        skips,self._dbg_gif_skips=self._dbg_gif_skips,0;self._dbg_gif_log_mono=time.monotonic()
+                        with open(debug_log_path('86a17c'),"a",encoding="utf-8") as handle:handle.write(_json.dumps({"sessionId":"86a17c","runId":"post-fix","hypothesisId":"G","location":"scene_snapshot.py:_prepare","message":"gif frame skip","data":{"slot":int(layer.slot_id),"prev":int(last),"index":int(index),"skips":skips},"timestamp":int(time.time()*1000)})+"\n")
                     prev[layer.slot_id]=int(index);self._dbg_gif_last=prev
                 except Exception:
                     pass

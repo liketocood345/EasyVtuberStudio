@@ -424,6 +424,11 @@ class Tha3Source:
                 # EVS-PERF 1.5: engine returns BGRA; convert once here (worker,
                 # GIL released by OpenCV) instead of twice on the UI thread.
                 rgba = cv2.cvtColor(rgba, cv2.COLOR_BGRA2RGBA)
+            elif getattr(engine, "last_error", None) and hasattr(main_frame, "_infer_health"):
+                # f-076: the engine swallows errors; a dead CUDA context must be noticed.
+                failures = main_frame._infer_health.failed(
+                    RuntimeError(engine.last_error), time.monotonic())
+                time.sleep(min(.5, .05 * failures))
             schedule_apply = False
             with self._infer_lock:
                 if generation != int(self._infer_generation):
