@@ -26,6 +26,8 @@ from typing import List, Optional, Sequence, Tuple
 import cv2
 import numpy
 
+from safe_file_io import imread_any_path, imwrite_png_any_path
+
 IDLE_MODE_STILL_FROZEN = "still_frozen"
 IDLE_MODE_STILL_WOBBLE = "still_wobble"
 IDLE_MODES = (IDLE_MODE_STILL_FROZEN, IDLE_MODE_STILL_WOBBLE)
@@ -902,14 +904,14 @@ def save_mask_png(path: Path, mask: Optional[numpy.ndarray]) -> None:
     if mask is None:
         return
     u8 = numpy.clip(mask * 255.0, 0, 255).astype(numpy.uint8)
-    cv2.imwrite(str(path), u8)
+    imwrite_png_any_path(path, u8)
 
 
 def load_mask_png(path: Path, height: int, width: int) -> Optional[numpy.ndarray]:
     path = Path(path)
     if not path.is_file():
         return None
-    raw = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    raw = imread_any_path(path, cv2.IMREAD_GRAYSCALE)
     if raw is None:
         return None
     h = max(1, int(height))
@@ -1588,10 +1590,17 @@ def _integrate_angle_spring(
     """Return swing angle in degrees (positive = CCW) for one island."""
     if island._last_tick_s is None:
         dt = 1.0 / 60.0
+        elapsed = dt
     else:
-        dt = max(1e-4, min(DT_MAX, now_s - island._last_tick_s))
+        elapsed = max(0.0, now_s - island._last_tick_s)
+        dt = max(1e-4, min(DT_MAX, elapsed))
     island._last_tick_s = now_s
-    island._time_s += dt
+    # 2026-11-26: the idle phase follows real elapsed time, like GIF/orbit
+    # (motion_time_s). It used to add the clamped physics dt, so every gap
+    # > DT_MAX between scene frames (GPU contention, stalls) dropped idle time
+    # and the swing ran at an uneven speed. dt stays clamped for the spring.
+    # Identical to before whenever consecutive ticks are <= DT_MAX apart.
+    island._time_s += elapsed
 
     if island._last_head_yaw is None:
         omega_y = 0.0

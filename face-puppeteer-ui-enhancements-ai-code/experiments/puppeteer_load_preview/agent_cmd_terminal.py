@@ -13,7 +13,6 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-_DEBUG_LOG = debug_log_path('86a17c')
 _SESSION = "86a17c"
 
 
@@ -33,7 +32,7 @@ def _agent_paths(portable_root: Path) -> tuple[Path, Path]:
 
 def _debug_ndjson(location: str, message: str, data: dict, hypothesis_id: str = "CMD") -> None:
     try:
-        with open(_DEBUG_LOG, "a", encoding="utf-8") as handle:
+        with open(debug_log_path(_SESSION), "a", encoding="utf-8") as handle:
             handle.write(json.dumps({
                 "sessionId": _SESSION,
                 "runId": "post-fix-agent-cmd",

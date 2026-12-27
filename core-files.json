@@ -708,13 +708,13 @@
     },
     {
       "path": "docs/BUG_HOTSPOT_CHECKLIST.md",
-      "size_bytes": 9993,
-      "sha256": "b3c4f31156fb887b1760ac6839a9c388c945ac0a83ff5e98429503f4920c7cfe"
+      "size_bytes": 10202,
+      "sha256": "4b1d6a53ea30717b30e7a13d4f91a04afa094de9811d7927d6009a808f5caffc"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "size_bytes": 32110,
-      "sha256": "69b361eafaa5cfcfc2db06a087e8ad0b31de54f21468b721838ecf41bf66a76e"
+      "size_bytes": 36546,
+      "sha256": "30df9953c83a4c541fc614f02750120d537f6a5f1678c48dc36c7f3d93c8c4bf"
     },
     {
       "path": "docs/CODEBASE_MAP.md",
@@ -793,8 +793,8 @@
     },
     {
       "path": "docs/TROUBLESHOOTING_QA.md",
-      "size_bytes": 41467,
-      "sha256": "83540f0709c69cb2da9ea85bb31d390f59bad9e39f9a22dfa0b661c3f025d8f0"
+      "size_bytes": 41811,
+      "sha256": "6f8df06fdc06ba5fc88410b7e04d19bc4c0562884416d64504ea59aa10fa9021"
     },
     {
       "path": "docs/UI_DIALOG_SAFETY.md",
@@ -968,8 +968,8 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/agent_cmd_terminal.py",
-      "size_bytes": 4537,
-      "sha256": "e6df5d1707ffd641f6b0fa9c24996f6ac66321d4903af6a928456b69476ff017"
+      "size_bytes": 4512,
+      "sha256": "992069100beb065c447edced439d8ccb25ae06b387308d81c2482d6521bb9906"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/agent_model_trials.py",
@@ -993,8 +993,8 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/basic_layer_window.py",
-      "size_bytes": 128144,
-      "sha256": "224f4df31b929baad22943f572015b5e0009434c0714d8bf4ee06cb7fc753fad"
+      "size_bytes": 128512,
+      "sha256": "7aeda42c3d3ad5c81c95e9c61e270b1158c677eb157963f261631d550a0b2dcd"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/basic_layers/layer_0.json",
@@ -1048,8 +1048,8 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/character_model_mediapipe_puppeteer_load_preview.py",
-      "size_bytes": 731745,
-      "sha256": "8a29297ac4493552fc8e77744413d7a82920e2970e7421cf91d01ccc73aae608"
+      "size_bytes": 741885,
+      "sha256": "78f751b420557646b2824fe2bbf1c49c62ee112baf78a704c2f74667ec42760b"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/deps/README.md",
@@ -1128,8 +1128,8 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/image_sources/tha3_source.py",
-      "size_bytes": 29880,
-      "sha256": "b5d96475656e0809240f18be9aa50f4246978d52bef7ac701d8d546afaed881a"
+      "size_bytes": 30248,
+      "sha256": "d57e71eb22b37d0e5f03d4fecc04dee657c3c1f1a95f113bfacf033d1641e28a"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/image_sources/tha4_student_source.py",
@@ -1148,8 +1148,8 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/layer_runtime.py",
-      "size_bytes": 160396,
-      "sha256": "e886f97a134fcec43e44623f42ed35c086eb03f587d7e6046b516a52c20ffd9f"
+      "size_bytes": 160213,
+      "sha256": "c8608e2a4779c697a2a438a8cd9f5b121c62c0100de665401ded7958ba5fcd3f"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/layer_swing_pivot_dialog.py",
@@ -1165,6 +1165,11 @@
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/mocap_frame_rate.py",
       "size_bytes": 2872,
       "sha256": "e17ee80637e8d2a43378d3e8931239d6559db5825f2171115a1b0e4302797a70"
+    },
+    {
+      "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/model_render_guard.py",
+      "size_bytes": 2622,
+      "sha256": "90f6621ec74cba32345ebc4d61700ccbf205132f48bf868271eebae8cd6b67ee"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/mouse_mocap_driver.py",
@@ -1283,8 +1288,8 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/output_enhancement/scene_snapshot.py",
-      "size_bytes": 12933,
-      "sha256": "e98ea1ec53f89a8b898b1b821472bf8c5a3f5e99886fd23936ec5622403ecd4e"
+      "size_bytes": 13357,
+      "sha256": "d2ae3f3a26f717dccc1137335d83765a0f963080ce727fef6cb7aa0709a197af"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/output_enhancement/slow_task.py",
@@ -1303,8 +1308,8 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/output_enhancement/tha4_infer_runtime.py",
-      "size_bytes": 20346,
-      "sha256": "8609b6089ae33e9acee25cae347332d1dacb1576cc5fa7e4ee747fe3b5a58765"
+      "size_bytes": 20866,
+      "sha256": "e7e57131ed6b62ac2be75f83f655a3d3362d68a8776b5f53a09750c01147b05f"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/output_enhancement/tha4_trt.py",
@@ -1348,8 +1353,8 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/portable_process_env.py",
-      "size_bytes": 1602,
-      "sha256": "02562f74c258d9684359b6a2ff043b5e51753bfb06e4b693bc4bcf27f0cb64d2"
+      "size_bytes": 1924,
+      "sha256": "8b3d4c2297f33c02182215148325e5e1de7d3b80d9f0035e2a1f05292d802406"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/present_compose_cache.py",
@@ -1358,13 +1363,13 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/region_wobble.py",
-      "size_bytes": 70983,
-      "sha256": "72777bcafd192e4d479740521b3818d8182cbad941feb4dc30491e23f7d870c8"
+      "size_bytes": 71502,
+      "sha256": "b242c68426e59b364308461c85370234120afc1f1b3ec03709fa710bf78bf4f5"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/region_wobble_host.py",
-      "size_bytes": 10044,
-      "sha256": "6f6bb0cd49cc4a38c589b850e8c1293b57963d822455d29e993bf0c36cf4e6a2"
+      "size_bytes": 10649,
+      "sha256": "bab2b0996d07b6b0d3c8a1385d889b2cb15084e85b8b94c12ca93738931b2635"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/region_wobble_layer_ui.py",
@@ -1380,6 +1385,11 @@
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/run_load_preview_puppeteer.bat - \u5feb\u6377\u65b9\u5f0f.lnk",
       "size_bytes": 1763,
       "sha256": "aacd80cef62210921fabcca79650522aa515025b47337af3ddfe1d7365990043"
+    },
+    {
+      "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/safe_file_io.py",
+      "size_bytes": 2873,
+      "sha256": "e321e455d4ccfff4ef06e5c8503f2fdb4e10418c814110d76d911b961f029898"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/setup_tha3_vendor.ps1",
@@ -1462,6 +1472,11 @@
       "sha256": "73efe1446a6f613f87859cfdb17231d8e3385147173365bd2f41bc70d70c061a"
     },
     {
+      "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/smoke_soft_restart.py",
+      "size_bytes": 9998,
+      "sha256": "67f1b7471ac1857fd98299d9a7fc059d2000ef7afbbe351070bd49102a9935cd"
+    },
+    {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/smoke_tha3_output.png",
       "size_bytes": 173565,
       "sha256": "5111ca230aeb4e918d479916cc426e36d1aadf7ef539cb5a82e26f1adeb9f2c8"
@@ -1492,6 +1507,11 @@
       "sha256": "09c36c12acea2fcb73e525c2c4a9e55c5fdc1435e48b5bcdb5c71b3a0ff521e1"
     },
     {
+      "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/soft_restart.py",
+      "size_bytes": 10113,
+      "sha256": "faf17d3559eb4bd014ebd8df766e7f18f55ed8e08fef4a7de50c3b8b48642d1c"
+    },
+    {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/start_with_splash.py",
       "size_bytes": 6295,
       "sha256": "925c592f06ca6fb34366a6ef1d727e49a11063735d2e7aedd42df2e3916e41b2"
@@ -1508,8 +1528,8 @@
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/tha3_engine.py",
-      "size_bytes": 14463,
-      "sha256": "276ac4358040381dc4bb93a0bf9ec167cf81723a5b344bf344c1616d7a4d1bff"
+      "size_bytes": 14510,
+      "sha256": "4b3e0239b0f95a71891b8a7b4113d6e65a726b93b51c039ab4d55f4d4a06e376"
     },
     {
       "path": "face-puppeteer-ui-enhancements-ai-code/experiments/puppeteer_load_preview/tha3_paths.py",

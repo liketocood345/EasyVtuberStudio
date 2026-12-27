@@ -538,6 +538,8 @@ THA4 输出虽然可在本地显示透明背景选项，但最终是否“真透
 
 **A：** 优先：**抗锯齿 = 1.0**、缩小输出窗、关其它占 GPU 的软件。增强版 AA>1 会 **按倍率放大 GPU 渲染分辨率**。
 
+显存不足或显卡驱动复位使推理无法恢复时，程序会自动重启并载入原来的角色（f-076，10 分钟内最多 3 次）。原因见 `workspace\diagnostics\debug-soft-restart.log`；不需要时设环境变量 `EVS_SOFT_RESTART=0`。重启后若直播软件黑屏，请重新选择 `easyvtuberstudio_output` 窗口。
+
 ---
 
 ### Q33：CPU 100% 但 GPU 不高？

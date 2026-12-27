@@ -82,6 +82,22 @@ def init_region_wobble_on_frame(frame) -> None:
         pass
 
 
+def forget_layer_wobble(frame, slot_id: int) -> None:
+    """Drop a slot's wobble state and mask files.
+
+    Slot ids are reused after the top layer is deleted, so without this a new
+    layer picks up the deleted layer's masks.
+    """
+    getattr(frame, "_layer_region_wobble", {}).pop(int(slot_id), None)
+    layers_dir = Path(get_basic_layers_directory(str(frame.get_ui_state_file_path())))
+    folder = layer_mask_path(layers_dir, int(slot_id)).parent
+    for mask_file in folder.glob("region_wobble_mask*.png"):
+        try:
+            mask_file.unlink()
+        except OSError:
+            pass
+
+
 def layer_wobble_state(frame, slot_id: int) -> RegionWobbleState:
     store = frame._layer_region_wobble
     st = store.get(int(slot_id))

@@ -13,6 +13,7 @@ import numpy
 import torch
 import wx
 
+from safe_file_io import imread_any_path
 from tha3_paths import (
     ensure_tha3_on_path,
     get_ezvtuber_models_root,
@@ -33,7 +34,7 @@ def _numpy_rgba_to_wx_image(rgba: numpy.ndarray) -> wx.Image:
 
 
 def _load_png_rgba(path: str) -> numpy.ndarray:
-    image = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+    image = imread_any_path(path, cv2.IMREAD_UNCHANGED)
     if image is None:
         raise FileNotFoundError(f"Cannot read PNG: {path}")
     if image.ndim == 2:

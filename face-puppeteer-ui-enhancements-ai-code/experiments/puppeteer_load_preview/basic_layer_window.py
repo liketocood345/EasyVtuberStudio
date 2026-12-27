@@ -65,6 +65,7 @@ from layer_runtime import (
     build_spine_diagram_points,
     collect_spine_binding_markers,
     compute_spine_diagram_layout,
+    find_layer_slot,
     format_layer_row_summary,
     format_layer_row_title,
     iter_ui_list_top_to_bottom,
@@ -2225,6 +2226,9 @@ class BasicLayerWindow(wx.Frame):
     def _on_add_layer(self, event: wx.Event) -> None:
         state = self.main_frame.basic_layers_state
         layer = state.add_layer()
+        from region_wobble_host import forget_layer_wobble
+        # Masks a build without this cleanup left behind for a reused slot id.
+        forget_layer_wobble(self.main_frame, layer.slot_id)
         self.set_single_selection(layer.slot_id)
         self.main_frame.persist_basic_layers_state()
         self.rebuild_rows()
@@ -2274,6 +2278,9 @@ class BasicLayerWindow(wx.Frame):
             layer = state.get_slot(slot_id)
             self.main_frame.layer_asset_cache.invalidate(layer.asset_path)
         remove_layers_batch(state, targets)
+        from region_wobble_host import forget_layer_wobble
+        for slot_id in targets:
+            forget_layer_wobble(self.main_frame, slot_id)
         self.clear_all_selection()
         self.main_frame.persist_basic_layers_state()
         self.rebuild_rows()

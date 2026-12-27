@@ -29,6 +29,15 @@ def install_local_environment(root=None):
 
 _DIAG_DIRECTORY = None
 
+def _rotate_if_large(path):
+    # Many probes open this path directly with "a"; cap it here, like perf_diag.
+    from perf_diag import _MAX_BYTES
+    try:
+        if os.path.getsize(path) >= _MAX_BYTES:
+            os.replace(path, path + '.1')
+    except OSError:
+        pass
+
 def debug_log_path(session):
     # EVS-PERF 0.1: resolve the root and mkdir once (was per call, incl. hot paths).
     global _DIAG_DIRECTORY
@@ -37,4 +46,6 @@ def debug_log_path(session):
         directory = root_from_source() / 'workspace/diagnostics'
         directory.mkdir(parents=True, exist_ok=True)
         _DIAG_DIRECTORY = directory
-    return str(directory / ('debug-'+session+'.log'))
+    path = str(directory / ('debug-'+session+'.log'))
+    _rotate_if_large(path)
+    return path

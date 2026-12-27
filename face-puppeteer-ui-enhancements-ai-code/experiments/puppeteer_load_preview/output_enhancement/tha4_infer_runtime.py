@@ -130,6 +130,10 @@ class Tha4InferRuntime:
         self.last_path = "eager"
         self.last_launch_ms = 0.0
         self.last_wait_ms = 0.0
+        # False after a stuck call was abandoned: plain PyTorch only.
+        self.accelerators_allowed = True
+        # True during one-time graph / TensorRT preparation, which may be slow.
+        self.preparing = False
         self._trt_clear("off")
 
     # ---------------------------------------------------------------- state
@@ -187,15 +191,24 @@ class Tha4InferRuntime:
             return _forward_rgba(poser, image, pose, use_half).detach().cpu().numpy()
         if not self._matches_key(poser, image, use_half):
             self._bind_key(poser, image, use_half)
+        allow_prepare = allow_prepare and self.accelerators_allowed
         if trt_model is None:
             if self._trt_state != "off":
                 self._trt_clear("off", reason="backend is not TensorRT")
         elif allow_prepare and self._trt_state not in ("active", "fallback"):
-            self._advance_trt(poser, image, pose_list, use_half, trt_model)
+            self.preparing = True
+            try:
+                self._advance_trt(poser, image, pose_list, use_half, trt_model)
+            finally:
+                self.preparing = False
         if (allow_prepare and not self._attempted
                 and self._eager_frames >= GRAPH_WARMUP_EAGER_FRAMES):
             self._attempted = True
-            self._prepare_graph(poser, image, use_half, pose_list)
+            self.preparing = True
+            try:
+                self._prepare_graph(poser, image, use_half, pose_list)
+            finally:
+                self.preparing = False
 
         start = time.perf_counter()
         engine = self._trt_engine
